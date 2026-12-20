@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>F-16 MFD Colours</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#14171a; --panel:#1c2024; --line:#2c3238; --text:#e6e9ec; --dim:#98a1aa; --accent:#5aa9ff; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; padding:10px 18px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  h1 { font-size:17px; margin:0 10px 0 0; font-weight:600; }
+  select, button { font:inherit; color:var(--text); background:#262b30; border:1px solid #3a424a; border-radius:6px; padding:6px 12px; }
+  button { cursor:pointer; }
+  button:hover:not(:disabled) { background:#30373e; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:#1f6fd0; border-color:#3d8be6; font-weight:600; }
+  button.primary:hover:not(:disabled) { background:#2a7de0; }
+  #status { color:var(--dim); margin-left:auto; text-align:right; }
+  #status.warn { color:#ffcf5a; } #status.ok { color:#6fe08a; } #status.err { color:#ff7a7a; }
+  main { display:grid; grid-template-columns:minmax(380px,660px) minmax(420px,1fr); gap:22px; padding:18px; max-width:1540px; margin:0 auto; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } .left { position:static !important; } }
+  .left { position:sticky; top:66px; align-self:start; max-height:calc(100vh - 80px); overflow:auto; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tabs button { flex:1; padding:8px; }
+  .tabs button.on { background:#33404d; border-color:var(--accent); color:#fff; font-weight:600; }
+  .screens { display:grid; gap:12px; }
+  .screens.multi { grid-template-columns:1fr 1fr; }
+  .screen svg { display:block; width:100%; height:auto; }
+  .screen .cap { text-align:center; color:var(--dim); font-size:12px; margin-top:3px; }
+  svg text { font-family:Consolas,"Lucida Console","Courier New",monospace; font-weight:400; fill:currentColor; stroke:none; }
+  svg text.note { font-family:"Segoe UI",sans-serif; }
+  svg g[data-k] { cursor:pointer; stroke:currentColor; fill:none; stroke-width:2.3; stroke-linecap:round; stroke-linejoin:round; transition:opacity .15s; }
+  svg g[data-k].bb { pointer-events:bounding-box; }
+  svg .fx { color:#c9ced3; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; transition:opacity .15s; }   /* fixed, not editable */
+  svg .inset { color:#6f7780; stroke:currentColor; fill:none; stroke-width:1.5; stroke-dasharray:5 5; }
+  svg .fill { fill:currentColor; }
+  .stage.focus g[data-k]:not(.hot), .stage.focus .fx { opacity:.14; }
+  g.hot { filter:drop-shadow(0 0 5px currentColor); }
+  .stage.focus g.hot, g.sel { animation:blink .55s infinite alternate; }
+  @keyframes blink { from { opacity:1; } to { opacity:.35; } }
+  .hint { color:var(--dim); font-size:12.5px; margin:10px 2px 0; }
+  .rows { display:grid; gap:6px; }
+  .row { display:grid; grid-template-columns:1fr auto; gap:6px 14px; align-items:center; padding:9px 12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .row > div:first-child { min-width:0; }
+  .row.peek { border-color:#56616c; background:#22272c; }
+  .row.sel { border-color:var(--accent); background:#202a35; }
+  .row .nm { font-weight:600; }
+  .row .ds { color:var(--dim); font-size:12.5px; }
+  .row .ky { color:#6d7780; font:11px Consolas,monospace; overflow-wrap:anywhere; }
+  .tag { display:inline-block; font-size:11px; padding:0 6px; border-radius:9px; margin-left:6px; vertical-align:1px; font-weight:500; }
+  .tag.chg { background:#5a4a12; color:#ffd866; } .tag.unsure { background:#3a2f45; color:#d0b3ff; }
+  .chips { display:grid; grid-template-columns:repeat(8,24px); gap:4px; }
+  .chip { width:24px; height:24px; padding:0; border-radius:5px; border:2px solid #0000; outline:1px solid #0008; outline-offset:-1px; }
+  .chip.on { border-color:#fff; box-shadow:0 0 0 2px #000, 0 0 0 4px #fff8; transform:scale(1.08); }
+  .chip.def:not(.on)::after { content:""; display:block; width:6px; height:6px; margin:7px auto; border-radius:50%; background:#000a; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--dim); font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin:0 0 12px; color:var(--dim); font-size:12.5px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-1px; margin-right:5px; }
+  #fatal { padding:40px; max-width:640px; margin:0 auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>F-16 MFD Colours</h1>
+  <select id="file" title="Cartridge file"></select>
+  <button id="save" class="primary" disabled>Save to cartridge</button>
+  <button id="saveas" title="Leave this cartridge as it is and write the colours into a new cartridge file">Save as new file…</button>
+  <button id="undo" disabled title="Go back to what is in the file">Undo changes</button>
+  <select id="preset" title="Fill in a ready-made colour set (still needs Save)"><option value="">Presets…</option></select>
+  <div id="status">Loading…</div>
+</header>
+<main id="main" hidden>
+  <div class="left">
+    <div class="tabs" id="tabs"></div>
+    <div class="screens stage" id="screens"></div>
+    <p class="hint">Point at a line on the right and its symbol blinks here. Click a symbol here to jump to its line.
+      Sizes and positions are taken from the game's own page files. Dashed grey boxes show a symbol that only appears in another situation.</p>
+  </div>
+  <div>
+    <h2 id="listTitle"></h2>
+    <div class="legend" id="legend"></div>
+    <div class="rows" id="rows"></div>
+    <p class="hint" id="foot"></p>
+  </div>
+</main>
+<div id="fatal" hidden></div>
+
+<script>
+// ---------- data ----------
+const COLOURS = [null,
+  {n:'White',c:'#ffffff'},{n:'Red',c:'#ff2a2a'},{n:'Green',c:'#19f04b'},{n:'Cyan',c:'#19e6ff'},
+  {n:'Yellow',c:'#ffee00'},{n:'Magenta',c:'#ff3df2'},{n:'Blue',c:'#3f74ff'},{n:'Gray',c:'#8e959b'}];
+
+// k = key in the cartridge, d = DCS default, n = plain name, t = what it is, u = I could not confirm this one
+const TXT = 'MFDFCR_NonSymbolOrientedText';
+const ITEMS = [
+ // FCR
+ {g:'FCR',k:TXT,d:1,n:'Page text',t:'All the writing that is not attached to a symbol: button labels, mode, range and scan numbers. The game uses this one colour for the text of every page, not only the radar.'},
+ {g:'FCR',k:'MFDFCR_SOIBox',d:1,n:'SOI box',t:'Border drawn round the display when it is the sensor of interest.'},
+ {g:'FCR',k:'MFDFCR_OFFLetters',d:1,n:'OFF letters',t:'The big OFF shown when the radar is switched off (dashed box, bottom right).'},
+ {g:'FCR',k:'MFDFCR_OSBSelectionFlash',d:8,n:'Button press flash',t:'Block that flashes behind a button label when you press that button. Shown behind OVRD.'},
+ {g:'FCR',k:'MFDFCR_AntennaAzimuthElevationIndicators',d:4,n:'Antenna position markers',t:'The two T-shaped markers that slide along the bottom (azimuth) and left (elevation) scales.'},
+ {g:'FCR',k:'MFDFCR_AntennaAzimuthElevationScaleMarks',d:4,n:'Antenna scale ticks',t:'The seven fixed ticks of each of those two scales.'},
+ {g:'FCR',k:'MFDFCR_AzimuthScanLimitLines',d:4,n:'Scan limit lines',t:'Two vertical lines marking the left and right edge of the radar scan.'},
+ {g:'FCR',k:'MFDFCR_RangeMarks',d:3,n:'Range marks',t:'Three short ticks on the right edge at quarter, half and three-quarter range.'},
+ {g:'FCR',k:'MFDFCR_HorizonLine',d:7,n:'Horizon line',t:'Artificial horizon line across the radar picture.'},
+ {g:'FCR',k:'MFDFCR_AcquisitionCursor',d:1,n:'Radar cursor',t:'The two vertical bars you slew over a target.'},
+ {g:'FCR',k:'MFDFCR_AcquisitionCursorMaximumSearchAltitude',d:1,n:'Cursor top altitude',t:'Upper number beside the cursor: top of the scanned altitude at cursor range.'},
+ {g:'FCR',k:'MFDFCR_AcquisitionCursorMinimumSearchAltitudePositive',d:4,n:'Cursor bottom altitude (positive)',t:'Lower number beside the cursor when the bottom of the scan is above zero.'},
+ {g:'FCR',k:'MFDFCR_AcquisitionCursorMinimumSearchAltitudeNegative',d:2,n:'Cursor bottom altitude (negative)',t:'The same number when the bottom of the scan is below zero (dashed box, bottom left).'},
+ {g:'FCR',k:'MFDFCR_ExpandBox',d:1,n:'Expand box',t:'Box round the cursor showing the area the EXP view will zoom into.'},
+ {g:'FCR',k:'MFDFCR_AllowableSteeringErrorCircle',d:1,n:'Steering error circle (ASEC)',t:'Circle in the middle used for missile steering.'},
+ {g:'FCR',k:'MFDFCR_AttackSteeringCue',d:1,n:'Attack steering cue (ASC)',t:'Small circle you fly into the big circle.'},
+ {g:'FCR',k:'MFDFCR_AttackSteeringCueLimitCross',d:1,n:'Steering cue limit cross',t:'X over the steering cue when it is at its limit. I did not find this one in the game files, so the shape is a guess.',u:1},
+ {g:'FCR',k:'MFDFCR_DynamicLaunchZone',d:1,n:'Launch zone scale (DLZ)',t:'Missile range scale on the right with the target range caret.'},
+ {g:'FCR',k:'MFDFCR_TrackedTargetSymbol',d:5,n:'Tracked target',t:'The target the radar is locked on or has bugged: solid square with a speed line and altitude.'},
+ {g:'FCR',k:'MFDFCR_SystemTrackTargetSymbol',d:1,n:'System track target',t:'Other track files (TWS): solid squares with a speed line and altitude.'},
+ {g:'FCR',k:'MFDFCR_TOICircle',d:1,n:'Target of interest circle',t:'Circle round the bugged target.'},
+ {g:'FCR',k:'MFDFCR_AIM120KillX',d:2,n:'AIM-120 kill X',t:'X over a target when the AMRAAM flight time has run out.'},
+ {g:'FCR',k:'MFDFCR_FriendIFFReply',d:3,n:'IFF reply: friend',t:'Circle with the mode number, shown beside a contact that answered the IFF interrogation.'},
+ {g:'FCR',k:'MFDFCR_UnknownIFFReply',d:5,n:'IFF reply: unknown',t:'Marker for an unknown IFF answer. I did not find this one in the game files, so the shape is a guess.',u:1},
+ // HSD / HAD
+ {g:'HSD',k:'HSDHAD_Ownship',d:4,n:'Own aircraft',t:'Your aircraft symbol.'},
+ {g:'HSD',k:'HSDHAD_RangeRingsDepressed',d:6,n:'Range rings (depressed view)',t:'Rings round your aircraft in the normal DEP view, aircraft low on the page, with the north pointer and the ticks.'},
+ {g:'HSD',k:'HSDHAD_RangeRingsCentered',d:6,n:'Range rings (centred view)',t:'The same rings in the CEN view, aircraft in the middle (dashed box, bottom right).'},
+ {g:'HSD',k:'HSDHAD_FCRSensorVolume',d:4,n:'Radar scan area',t:'Wedge showing where your radar is scanning.'},
+ {g:'HSD',k:'HSDHAD_FCRAAGhostCursor',d:1,n:'Radar ghost cursor (air-to-air)',t:'Copy of the air-to-air radar cursor: two bars.'},
+ {g:'HSD',k:'HSDHAD_FCRAGGhostCursor',d:1,n:'Radar ghost cursor (air-to-ground)',t:'Copy of the ground radar cursor: a large cross with an open centre.'},
+ {g:'HSD',k:'HSDHAD_AcquisitionCursor',d:1,n:'HSD cursor',t:'The cursor you slew when the HSD is the sensor of interest: a small cross with an open centre.'},
+ {g:'HSD',k:'HSDHAD_AircraftReferenceSymbol',d:4,n:'Aircraft reference symbol',t:'Small winged symbol bottom-left. It takes the place of the bullseye readout when bullseye is off (dashed box, bottom right). In the game files it shares one colour with the steering bars; I could not tell which of the two settings wins.',u:1},
+ {g:'HSD',k:'HSDHAD_AircraftReferenceSteeringBars',d:4,n:'Aircraft reference steering bars',t:'The two crossing bars over that symbol.',u:1},
+ {g:'HSD',k:'HSDHAD_BullseyeLineOfSight',d:4,n:'Bullseye readout',t:'Round readout bottom-left with range inside, a pointer on the rim and bearing below. Also shown on the radar page.'},
+ {g:'HSD',k:'HSDHAD_BullseyeSteeringSymbol',d:4,n:'Bullseye symbol',t:'The bullseye itself, drawn as three small rings. Also shown on the radar page.'},
+ {g:'HSD',k:'HSDHAD_SelectedSteerpoint',d:1,n:'Selected steerpoint',t:'The steerpoint you are flying to (solid circle).'},
+ {g:'HSD',k:'HSDHAD_ActiveNavigationRouteSteerpoints',d:1,n:'Active route steerpoints',t:'Other steerpoints of the route in use (hollow circles).'},
+ {g:'HSD',k:'HSDHAD_ActiveNavigationRouteLine',d:1,n:'Active route line',t:'Line joining the steerpoints of the route in use.'},
+ {g:'HSD',k:'HSDHAD_InactiveNavigationRouteSteerpoints',d:8,n:'Other route steerpoints',t:'Steerpoints of routes you are not flying.'},
+ {g:'HSD',k:'HSDHAD_InactiveNavigationRouteLine',d:8,n:'Other route line',t:'Line of routes you are not flying.'},
+ {g:'HSD',k:'HSDHAD_GeographicLine1',d:8,n:'Geographic line 1',t:'Dashed line set 1 from the cartridge (marked L1 here).'},
+ {g:'HSD',k:'HSDHAD_GeographicLine2',d:8,n:'Geographic line 2',t:'Dashed line set 2 (L2).'},
+ {g:'HSD',k:'HSDHAD_GeographicLine3',d:8,n:'Geographic line 3',t:'Dashed line set 3 (L3).'},
+ {g:'HSD',k:'HSDHAD_GeographicLine4',d:8,n:'Geographic line 4',t:'Dashed line set 4 (L4).'},
+ {g:'HSD',k:'HSDHAD_OwnshipMarkpoint',d:4,n:'Your markpoint',t:'Small x where you made a markpoint.'},
+ {g:'HSD',k:'HSDHAD_PreplannedThreatOutside',d:5,n:'Threat ring, you are outside',t:'Pre-planned threat circle and its code while you are out of its range.'},
+ {g:'HSD',k:'HSDHAD_PreplannedThreatInside',d:2,n:'Threat ring, you are inside',t:'Same circle once you are inside its range.'},
+ {g:'HSD',k:'HSDHAD_SEADTargetOfInterestBox',d:1,n:'HAD selected threat box',t:'Box round the emitter you selected on the HAD page.'},
+ // MISC
+ {g:'MISC',k:'MISC_TNDLWingmanSymbol',d:4,n:'TNDL wingman',t:'Wingman symbol from the TNDL datalink: circle with his number and a heading line.',u:1},
+ {g:'MISC',k:'MISC_TNDLMarkpoint',d:1,n:'TNDL markpoint',t:'Markpoint received over TNDL, shown as an X.',u:1},
+ {g:'MISC',k:'MISC_TNDLSEADTargetFriendly',d:3,n:'TNDL SEAD target, friendly',t:'Emitter shared over TNDL, marked friendly.',u:1},
+ {g:'MISC',k:'MISC_TNDLSEADTargetNonfriendly',d:5,n:'TNDL SEAD target, not friendly',t:'Emitter shared over TNDL, not friendly.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingman14',d:4,n:'SMDL wingman 1 to 4',t:'Flight members 1 to 4.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingman58',d:4,n:'SMDL wingman 5 to 8',t:'Flight members 5 to 8.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingman18outside',d:4,n:'SMDL wingman off the page',t:'Wingman 1 to 8 when he is outside the displayed area.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingmanAATargetOfInterest',d:5,n:'SMDL wingman air target',t:'The air target a wingman has bugged.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingmanAATargetOfInterestoutside',d:5,n:'SMDL wingman air target off the page',t:'Same, outside the displayed area.',u:1},
+ {g:'MISC',k:'MISC_SMDLWingmanSEADTargetOfInterestoutside',d:6,n:'SMDL wingman SEAD target off the page',t:'A wingman\'s selected emitter, outside the displayed area.',u:1},
+ {g:'MISC',k:'MISC_SMDLMarkpoint',d:6,n:'SMDL markpoint',t:'Markpoint received over SMDL.',u:1},
+ {g:'MISC',k:'MISC_SMDLSEADTargetFriendly',d:3,n:'SMDL SEAD target, friendly',t:'Emitter shared over SMDL, marked friendly.',u:1},
+ {g:'MISC',k:'MISC_SMDLSEADTargetNonfriendly',d:6,n:'SMDL SEAD target, not friendly',t:'Emitter shared over SMDL, not friendly.',u:1},
+ {g:'MISC',k:'MISC_TGPAttitudeAdvisoryBox',d:2,n:'TGP attitude warning banner',t:'The CHECK ATTITUDE banner across the targeting pod page when the aircraft attitude gets extreme.'},
+ {g:'MISC',k:'MISC_WPNAGM65MissileSymbology',d:1,n:'Maverick symbols',t:'Crosshairs and pointing cross on the AGM-65 WPN page.'},
+ {g:'MISC',k:'MISC_WPNAGM88DetectedThreatsStatusBoxHAS',d:3,n:'HARM HAS threat box',t:'Wide box across the top of the HARM HAS page that lists the detected threats.'},
+ {g:'MISC',k:'MISC_WPNAGM88LaunchStatusDividerLinePOS',d:3,n:'HARM POS divider line',t:'Line across the HARM POS page above the launch status of each missile.'},
+];
+// Ready-made sets. Each one starts from the DCS defaults and changes only the listed symbols.
+// Source: the per-aircraft "avionics_display_colors" tables of Falcon BMS 4.38 (Data\Sim\Acdata\F-16*.txtpb),
+// translated to the nearest DCS symbol. Symbols BMS leaves at its own default are left at the DCS default.
+const H = 'HSDHAD_', F = 'MFDFCR_', M = 'MISC_';
+// BMS's own built-in defaults (table found in Falcon BMS.exe) where they differ from DCS and have a matching DCS symbol.
+const BMS = {[F+'ExpandBox']:4,[F+'SystemTrackTargetSymbol']:5,[H+'AircraftReferenceSymbol']:7,[H+'AircraftReferenceSteeringBars']:7,[M+'SMDLWingman58']:3};
+const PRESETS = [
+ {n:'DCS default (USAF Block 50)', t:'What DCS ships with.', c:{}},
+ {n:'Green only (older jets, monochrome screens)', t:'Block 15/25/30/32 and un-upgraded Block 40/50 jets had green-only screens, so everything is green.', all:3},
+ {n:'USAF F-16CM Block 40/42/50/52 (BMS)', t:'Yellow text, magenta aircraft reference, white bugged target.',
+  c:{...BMS,[TXT]:5,[F+'SOIBox']:5,[H+'AircraftReferenceSymbol']:6,[H+'AircraftReferenceSteeringBars']:6,[H+'BullseyeSteeringSymbol']:4,[H+'BullseyeLineOfSight']:4,[F+'RangeMarks']:1,[F+'TOICircle']:1,[F+'TrackedTargetSymbol']:1}},
+ {n:'Block 30/32 with colour screens (BMS)', t:'Yellow text and SOI box.', c:{...BMS,[TXT]:5,[F+'SOIBox']:5}},
+ {n:'European MLU: Dutch, Danish, Norwegian, Jordanian (BMS)', t:'Green text and SOI box, the rest as default.', c:{...BMS,[TXT]:3,[F+'SOIBox']:3}},
+ {n:'Belgian MLU (BMS)', t:'Green text, cyan tracks, white cursor numbers.',
+  c:{...BMS,[TXT]:3,[F+'SOIBox']:3,[H+'AircraftReferenceSymbol']:4,[H+'AircraftReferenceSteeringBars']:4,[F+'AntennaAzimuthElevationScaleMarks']:4,[F+'AntennaAzimuthElevationIndicators']:4,
+     [F+'RangeMarks']:1,[F+'AcquisitionCursorMinimumSearchAltitudeNegative']:1,[F+'AcquisitionCursorMaximumSearchAltitude']:1,[F+'AcquisitionCursorMinimumSearchAltitudePositive']:1,
+     [F+'AttackSteeringCue']:1,[F+'DynamicLaunchZone']:3,[F+'ExpandBox']:4,[F+'TOICircle']:1,[F+'TrackedTargetSymbol']:4,[F+'AIM120KillX']:2,[F+'SystemTrackTargetSymbol']:4,
+     [M+'SMDLWingman14']:3,[M+'SMDLWingman58']:3,[H+'OwnshipMarkpoint']:4,[H+'PreplannedThreatInside']:2,[H+'PreplannedThreatOutside']:5,[M+'WPNAGM88DetectedThreatsStatusBoxHAS']:3}},
+ {n:'Greek Block 52+ (BMS)', t:'Blue aircraft reference, green route, red geographic lines.',
+  c:{...BMS,[H+'ActiveNavigationRouteLine']:3,[H+'GeographicLine1']:2,[H+'GeographicLine2']:2,[H+'GeographicLine3']:2,[H+'GeographicLine4']:2}},
+];
+const BYKEY = Object.fromEntries(ITEMS.map(i => [i.k, i]));
+const TABS = [
+  {id:'FCR', label:'FCR (radar)', title:'Radar page: 24 symbols'},
+  {id:'HSD', label:'HSD / HAD (map)', title:'Map page: 24 symbols'},
+  {id:'MISC',label:'Datalink, TGP, WPN', title:'Datalink, targeting pod and weapon pages: 17 symbols'},
+];
+
+// ---------- drawing helpers ----------
+// All shapes are given in the game's own display units: centre 0,0, edges at +-240, y up.
+const S = 1.25, r1 = v => Math.round(v * 10) / 10;
+const px = x => r1(300 + x * S), py = y => r1(300 - y * S);
+const K  = (k, inner, cls='') => `<g data-k="${k}" class="${cls}">${inner}</g>`;
+const FX = (inner, style='') => `<g class="fx" style="${style}">${inner}</g>`;
+const ln = (x1,y1,x2,y2) => `<line x1="${px(x1)}" y1="${py(y1)}" x2="${px(x2)}" y2="${py(y2)}"/>`;
+const ci = (x,y,r,f) => `<circle cx="${px(x)}" cy="${py(y)}" r="${r1(r*S)}"${f?' class="fill"':''}/>`;
+const bx = (x,y,w,h,f) => `<rect x="${px(x-w/2)}" y="${py(y+h/2)}" width="${r1(w*S)}" height="${r1(h*S)}"${f?' class="fill"':''}/>`;
+const pl = (pts, o={}) => `<${o.close?'polygon':'polyline'} points="${pts.map(p=>px(p[0])+','+py(p[1])).join(' ')}"${o.fill?' class="fill"':''}${o.dash?` stroke-dasharray="${o.dash}"`:''}/>`;
+const xx = (x,y,r) => ln(x-r,y-r,x+r,y+r)+ln(x-r,y+r,x+r,y-r);
+const FONT = {6:{z:16,ls:0,lh:12}, 8:{z:21,ls:.8,lh:15}, 10:{z:25,ls:3.6,lh:18}, 14:{z:33,ls:5,lh:25}, 28:{z:64,ls:9,lh:46}};
+function tx(x, y, s, o={}) {
+  const F = FONT[o.f||10], a = o.a||'m', v = o.v||'c', lines = String(s).split('\n'), n = lines.length;
+  const anchor = {m:'middle', s:'start', e:'end'}[a], shift = a==='m' ? F.ls/2 : (a==='e' ? F.ls : 0);
+  return lines.map((t,i) => {
+    const cy = v==='c' ? y + ((n-1)/2 - i)*F.lh : (v==='t' ? y - F.lh*0.45 - i*F.lh : y + F.lh*0.45 + (n-1-i)*F.lh);
+    return `<text x="${r1(px(x)+shift)}" y="${py(cy)}" dy="0.33em" text-anchor="${anchor}" font-size="${F.z}" letter-spacing="${F.ls}"${o.black?' style="fill:#000"':''}>${t}</text>`;
+  }).join('');
+}
+// Button label at pushbutton n (1-5 top, 6-10 right, 11-15 bottom, 16-20 left), like the game's add_PB_label.
+function pb(n, s, o={}) {
+  if (o.stack) s = s.split('').join('\n');
+  const lines = s.split('\n'), w = Math.max(...lines.map(l=>l.length))*14.5+2, h = lines.length*19+2;
+  let x, y, a='m', v='c', bxX, bxY;
+  if (n<=5)       { x=-158+79*(n-1); y=237; v='t'; bxX=x; bxY=238-h/2; }
+  else if (n<=10) { x=237; y=155-78*(n-6); a='e'; bxX=238-w/2; bxY=y; }
+  else if (n<=15) { x=-158+79*(15-n); y=-237; v='b'; bxX=x; bxY=-238+h/2; }
+  else            { x=-237; y=155-78*(20-n); a='s'; bxX=-238+w/2; bxY=y; }
+  return (o.sel ? bx(bxX,bxY,w,h,1) : '') + tx(x,y,s,{a,v,black:o.sel});
+}
+const rangeScale = (val, a='m') => tx(a==='m'?-220:-232,116,val,{a}) + pl([[-225,146],[-215,146],[-220,137]].map(p=>[p[0],282-p[1]]),{close:1,fill:1}) + pl([[-225,96],[-215,96],[-220,87]],{close:1,fill:1});
+const bullseyeLOS = y => K('HSDHAD_BullseyeLineOfSight', ci(-213,y,17) + tx(-213,y,'34',{f:8}) + tx(-213,y-30.6,'215',{f:8}) + pl([[-201,y+12],[-193,y+22],[-196,y+9]],{close:1,fill:1}), 'bb');
+const bullseye = (x,y) => K('HSDHAD_BullseyeSteeringSymbol', ci(x,y,1)+ci(x,y,5)+ci(x,y,10), 'bb');
+const inset = (x,y,w,h,label) => `<g class="inset">${bx(x,y,w,h)}</g><text class="note" x="${px(x)}" y="${py(y+h/2)-4}" text-anchor="middle" font-size="12" style="fill:#8b949d">${label}</text>`;
+const menuRow = (a,b,c,sel) => pb(15,'SWAP') + [a,b,c].map((s,i)=> s ? pb(14-i,s,{sel:sel===i}) : '').join('') + pb(11,'DCLT');
+const OSBX = [-158,-79,0,79,158].map(px), OSBY = [155,77,-1,-79,-157].map(py);
+function frame(inner, bg='#010302') {
+  let b = '';
+  for (const p of OSBX) b += `<rect x="${p-19}" y="-46" width="38" height="22" rx="4"/><rect x="${p-19}" y="624" width="38" height="22" rx="4"/>`;
+  for (const p of OSBY) b += `<rect x="-46" y="${p-19}" width="22" height="38" rx="4"/><rect x="624" y="${p-19}" width="22" height="38" rx="4"/>`;
+  const rock = [[-50,-52],[624,-52],[-50,610],[624,610]].map(c=>`<rect x="${c[0]}" y="${c[1]}" width="26" height="42" rx="5"/>`).join('');
+  return `<svg viewBox="-62 -62 724 724" xmlns="http://www.w3.org/2000/svg">
+    <rect x="-62" y="-62" width="724" height="724" rx="34" fill="#2b2e31"/><rect x="-56" y="-56" width="712" height="712" rx="30" fill="none" stroke="#3d4145" stroke-width="2"/>
+    <g fill="#4d5257" stroke="#1b1d1f" stroke-width="1.5">${b}</g><g fill="#3a3e42" stroke="#1b1d1f" stroke-width="1.5">${rock}</g>
+    <rect x="-9" y="-9" width="618" height="618" rx="9" fill="#000"/><rect x="0" y="0" width="600" height="600" fill="${bg}"/>
+    <clipPath id="cp"><rect x="0" y="0" width="600" height="600"/></clipPath><g clip-path="url(#cp)">${inner}</g></svg>`;
+}
+
+function drawFCR() {
+  const P = 'MFDFCR_';
+  let s = '';
+  s += K(P+'SOIBox', `<rect x="1.5" y="1.5" width="597" height="597" stroke-width="3.4"/>`);
+  s += K(P+'OSBSelectionFlash', bx(79,229,62,24,1), 'bb');
+  s += K(TXT, pb(1,'CRM')+pb(2,'RWS')+pb(3,'NORM')+pb(4,'OVRD')+pb(5,'CNTL') + rangeScale('40') + pb(18,'A6',{stack:1}) + pb(17,'4B',{stack:1})
+        + tx(237,135,'CONT',{a:'e'}) + tx(-235,-138,'150 32',{a:'s',f:8}) + tx(-176,-208,'ALL',{a:'s',f:8}) + menuRow('FCR','TEST','DTE',0)
+        + tx(-218,212,'10R',{a:'s',f:8}) + tx(-158,212,'270°',{a:'s',f:8}) + tx(79,212,'450',{f:8}) + tx(198,212,'+800K',{a:'e',f:8}));
+  s += K(P+'AzimuthScanLimitLines', ln(-120,-200,-120,200)+ln(120,-200,120,200));
+  s += K(P+'RangeMarks', [120,0,-120].map(y=>ln(239,y,224,y)).join(''), 'bb');
+  s += `<g transform="rotate(-7 300 300)">` + K(P+'HorizonLine', ln(-120,0,-20,0)+ln(20,0,120,0)+ln(-120,0,-120,-10)+ln(120,0,120,-5)) + `</g>`;
+  let az='', el='';
+  for (let i=0;i<7;i++) { az += ln(-120+40*i,-212,-120+40*i,-212+(i===3?22:15)); el += ln(-197,120-40*i,-197+(i===3?22:15),120-40*i); }
+  s += K(P+'AntennaAzimuthElevationScaleMarks', az+el);
+  s += K(P+'AntennaAzimuthElevationIndicators', ln(18.5,-218,31.5,-218)+ln(25,-218,25,-231) + ln(-203,33.5,-203,46.5)+ln(-203,40,-216,40), 'bb');
+  s += bullseye(75,-70) + bullseyeLOS(-194);
+  s += FX(pl([[18,-160],[30.5,-160],[30.5,-155],[25.5,-155],[25.5,-145],[20.5,-145],[20.5,-140],[15.5,-140],[15.5,-145],[10.5,-145],[10.5,-155],[5.5,-155],[5.5,-160]].map(p=>[p[0]+40,p[1]+10]),{close:1,fill:1})
+        + bx(-150,170,10,10,1)+ln(-150,176,-150,186) + bx(165,185,10,10,1)+ln(165,176,160,167), 'color:#fff');
+  s += K(P+'AllowableSteeringErrorCircle', ci(0,0,46));
+  s += K(P+'AttackSteeringCueLimitCross', xx(20,-24,10), 'bb');
+  s += K(P+'AttackSteeringCue', ci(20,-24,5), 'bb');
+  s += K(P+'DynamicLaunchZone', ln(195,-75,195,75)+ln(195,-75,215,-75)+ln(195,75,215,75)+ln(215,-38,215,40)+ln(195,-38,215,-38)+ln(195,40,215,40)
+        + pl([[181,18],[193,10],[181,2]]) + tx(176,10,'+450',{a:'e',f:8}) + tx(176,-7,'M12',{a:'e',f:8}) + tx(215,-127,'24',{a:'e',f:8}), 'bb');
+  s += K(P+'ExpandBox', bx(-40,70,104,104));
+  s += K(P+'AcquisitionCursor', ln(-55,55,-55,85)+ln(-25,55,-25,85), 'bb');
+  s += K(P+'AcquisitionCursorMaximumSearchAltitude', tx(-20,87,'32',{a:'s'}), 'bb');
+  s += K(P+'AcquisitionCursorMinimumSearchAltitudePositive', tx(-20,53,'08',{a:'s'}), 'bb');
+  // bugged target with TOI circle, and a second tracked target
+  s += K(P+'TrackedTargetSymbol', bx(-95,150,17,17,1)+ln(-95,163,-88,172)+tx(-95,128,'21') + bx(60,120,15,15,1)+ln(60,128,53,137)+tx(60,100,'18'), 'bb');
+  s += K(P+'TOICircle', ci(-95,150,15));
+  s += K(P+'SystemTrackTargetSymbol', bx(90,60,17,17,1)+ln(90,73,96,83)+tx(90,38,'25') +bx(-150,-60,17,17,1)+ln(-150,-47,-150,-37)+tx(-150,-82,'30') + bx(-160,70,17,17,1)+ln(-160,83,-154,92), 'bb');
+  s += K(P+'AIM120KillX', xx(-160,70,12), 'bb');
+  s += K(P+'FriendIFFReply', ci(-40,-110,10)+tx(-40,-110,'4',{f:8}), 'bb');
+  s += K(P+'UnknownIFFReply', bx(-150,10,20,20)+tx(-150,10,'4',{f:8}), 'bb');
+  // alternates
+  s += inset(180,-185,100,62,'radar off') + K(P+'OFFLetters', tx(180,-171,'FCR',{f:8}) + tx(180,-193,'OFF',{f:14}), 'bb');
+  s += inset(0,170,110,50,'scan bottom below zero') + FX(ln(-35,155,-35,185)+ln(-5,155,-5,185)) + K(P+'AcquisitionCursorMinimumSearchAltitudeNegative', tx(0,157,'-02',{a:'s'}), 'bb');
+  return frame(s);
+}
+
+function drawHSD() {
+  const P = 'HSDHAD_', cx = 0, cy = -100;
+  let s = '';
+  s += K(TXT, pb(1,'DEP')+pb(2,'DCPL')+pb(3,'NORM')+pb(4,'MSG')+pb(5,'CNTL') + pb(6,'XMT\nOFF') + pb(7,'FZ') + pb(9,'FR\nON')
+        + rangeScale('60','s') + tx(-235,-114,'026 15',{a:'s',f:8}) + menuRow('SMS','HSD','',1));
+  s += K(P+'RangeRingsDepressed', ci(cx,cy,100)+ci(cx,cy,200)+ci(cx,cy,300)
+        + pl([[-0.5,8],[6.5,8],[6.5,9],[-0.5,17.5],[-0.5,-1.5],[1,-1.5],[1,8]].map(p=>[p[0],p[1]+cy+100]),{close:1,fill:1})
+        + ln(0,cy-105,0,cy-90) + ln(100,cy,110,cy) + ln(-100,cy,-110,cy));
+  s += K(P+'GeographicLine1', pl([[-215,120],[-150,150],[-85,125]],{dash:'12 12'}) + tx(-150,163,'L1',{f:6}));
+  s += K(P+'GeographicLine2', pl([[130,-55],[185,-35],[232,-65]],{dash:'12 12'}) + tx(190,-22,'L2',{f:6}));
+  s += K(P+'GeographicLine3', pl([[50,-95],[105,-125],[165,-112]],{dash:'12 12'}) + tx(172,-99,'L3',{f:6}));
+  s += K(P+'GeographicLine4', pl([[55,192],[115,172],[170,196]],{dash:'12 12'}) + tx(118,160,'L4',{f:6}));
+  const a = 30*Math.PI/180, ex = 200*Math.sin(a), ey = cy+200*Math.cos(a);
+  s += K(P+'FCRSensorVolume', ln(cx,cy,-ex,ey)+ln(cx,cy,ex,ey) + `<path d="M${px(-ex)} ${py(ey)} A${200*S} ${200*S} 0 0 1 ${px(ex)} ${py(ey)}"/>`);
+  const ina = [[-200,-70],[-140,-10],[-175,55]], act = [[-45,-55],[40,10],[72,112],[-10,182]];
+  const seg = (p,q,r=6) => { const d=Math.hypot(q[0]-p[0],q[1]-p[1]), ux=(q[0]-p[0])/d, uy=(q[1]-p[1])/d; return ln(p[0]+ux*r,p[1]+uy*r,q[0]-ux*r,q[1]-uy*r); };
+  s += K(P+'InactiveNavigationRouteLine', seg(ina[0],ina[1])+seg(ina[1],ina[2]));
+  s += K(P+'InactiveNavigationRouteSteerpoints', ina.map(p=>ci(p[0],p[1],6)).join(''), 'bb');
+  s += K(P+'ActiveNavigationRouteLine', seg(act[0],act[1])+seg(act[1],act[2])+seg(act[2],act[3]));
+  s += K(P+'ActiveNavigationRouteSteerpoints', [act[0],act[2],act[3]].map(p=>ci(p[0],p[1],6)).join(''), 'bb');
+  s += K(P+'SelectedSteerpoint', ci(act[1][0],act[1][1],6.5,1), 'bb');
+  s += bullseye(-110,60) + bullseyeLOS(-185);
+  s += K(P+'PreplannedThreatOutside', ci(150,45,55)+tx(150,45,'10',{f:6}));
+  s += K(P+'PreplannedThreatInside', ci(-45,-150,76)+tx(-45,-150,'6',{f:6}));
+  s += FX(tx(-175,95,'15',{f:8}), 'color:#fff');
+  s += K(P+'SEADTargetOfInterestBox', bx(-175,95,34,24));
+  s += K(P+'OwnshipMarkpoint', ln(104,84,116,98)+ln(116,84,104,98), 'bb');
+  s += K(P+'FCRAAGhostCursor', ln(0,82,0,112)+ln(30,82,30,112), 'bb');
+  s += K(P+'FCRAGGhostCursor', ln(-62,33,-62,50)+ln(-62,27,-62,10)+ln(-59,30,-42,30)+ln(-65,30,-82,30), 'bb');
+  s += K(P+'AcquisitionCursor', ln(62,-38,62,-28)+ln(62,-42,62,-52)+ln(64,-40,74,-40)+ln(60,-40,50,-40), 'bb');
+  s += K(P+'Ownship', ln(cx,cy+15,cx,cy-15)+ln(cx-13,cy+10,cx+13,cy+10)+ln(cx-5,cy-10,cx+5,cy-10), 'bb');
+  // alternates
+  s += inset(95,-180,84,72,'CEN view') + FX(ln(95,-176,95,-190)+ln(89,-179,101,-179)) + K(P+'RangeRingsCentered', ci(95,-183,13)+ci(95,-183,27));
+  s += inset(188,-180,84,72,'bullseye off');
+  s += K(P+'AircraftReferenceSteeringBars', ln(196,-164,196,-204)+ln(164,-178,204,-178), 'bb');
+  s += K(P+'AircraftReferenceSymbol', pl([[165,-186],[176,-186],[182,-199],[188,-186],[194,-199],[200,-186],[211,-186]]), 'bb');
+  return frame(s);
+}
+
+// plain pixel helpers for the datalink key (not a real page)
+const T = (x, y, s, a='middle', z=20) => `<text x="${x}" y="${y}" text-anchor="${a}" font-size="${z}">${s}</text>`;
+const L = (x1,y1,x2,y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+function drawLegend() {
+  const rows = [
+    ['h','TNDL datalink'],
+    ['MISC_TNDLWingmanSymbol','wing','Wingman','2'], ['MISC_TNDLMarkpoint','mark','Markpoint'],
+    ['MISC_TNDLSEADTargetFriendly','sead','SEAD target, friendly'], ['MISC_TNDLSEADTargetNonfriendly','sead','SEAD target, not friendly'],
+    ['h','SMDL datalink'],
+    ['MISC_SMDLWingman14','wing','Wingman 1 to 4','1'], ['MISC_SMDLWingman58','wing','Wingman 5 to 8','5'],
+    ['MISC_SMDLWingman18outside','wing','Wingman off the page','3','out'],
+    ['MISC_SMDLWingmanAATargetOfInterest','toi','Wingman air target'], ['MISC_SMDLWingmanAATargetOfInterestoutside','toi','Wingman air target off the page','','out'],
+    ['MISC_SMDLWingmanSEADTargetOfInterestoutside','sead','Wingman SEAD target off the page','','out'],
+    ['MISC_SMDLMarkpoint','mark','Markpoint'],
+    ['MISC_SMDLSEADTargetFriendly','sead','SEAD target, friendly'], ['MISC_SMDLSEADTargetNonfriendly','sead','SEAD target, not friendly'],
+  ];
+  let s = '', y = 44;
+  for (const r of rows) {
+    if (r[0] === 'h') { s += `<g class="fx" style="color:#e6e9ec">${T(24,y+6,r[1],'start',19)}</g>`; y += 34; continue; }
+    const cx = 52; let sym = '';
+    if (r[1]==='wing') sym = `<circle cx="${cx}" cy="${y}" r="13"/>`+L(cx,y-13,cx,y-25)+T(cx,y+6,r[3],'middle',18);
+    if (r[1]==='mark') sym = T(cx,y+7,'X','middle',22);
+    if (r[1]==='sead') sym = T(cx,y+7,'6','middle',22);
+    if (r[1]==='toi')  sym = `<path d="M${cx} ${y-11} L${cx+11} ${y+9} L${cx-11} ${y+9} Z" class="fill"/>`+L(cx,y-11,cx,y-24);
+    if (r[4]==='out')  sym += `<path d="M${cx+24} ${y-7} L${cx+34} ${y} L${cx+24} ${y+7}"/>`;
+    s += K(r[0], sym + T(104,y+6,r[2],'start',17), 'bb');
+    y += 37;
+  }
+  return frame(s);
+}
+
+const video = (g1,g2) => `<rect x="0" y="0" width="600" height="600" fill="${g1}"/><path d="M0 360 L150 318 L320 344 L600 292 L600 600 L0 600 Z" fill="${g2}"/><path d="M0 470 L260 440 L600 500 L600 600 L0 600 Z" fill="${g1}" opacity=".5"/>`;
+function drawTGP() {
+  let s = video('#2a2f2a','#454c45') + `<rect x="262" y="318" width="64" height="34" fill="#646c64"/><rect x="345" y="350" width="26" height="18" fill="#585f58"/>`;
+  s += K(TXT, pb(1,'A-G')+pb(2,'MAN')+pb(3,'WIDE')+pb(4,'OVRD')+pb(5,'CNTL')+pb(6,'WHOT')+pb(7,'NT',{stack:1})+pb(10,'TGT',{stack:1})+pb(18,'AGC',{stack:1}) + menuRow('FCR','TGP','',1) + tx(200,-180,'00:42',{a:'e',f:8}));
+  s += FX(ln(0,20,0,75)+ln(0,-20,0,-75)+ln(20,0,75,0)+ln(-20,0,-75,0) + tx(0,200,'0Z') + tx(30,-170,'AREA',{a:'e',f:8}) + tx(60,-140,'L',{f:8}) + tx(0,-194,'1688',{f:8}) + tx(-130,-200,'8.4',{a:'e',f:8}), 'color:#fff');
+  s += K('MISC_TGPAttitudeAdvisoryBox', `<rect x="${px(-190)}" y="${py(65)}" width="${380*S}" height="${100*S}" class="fill" stroke="none"/>`
+        + tx(-100,30,'CHECK',{black:1})+tx(-100,0,'ATTITUDE',{black:1})+tx(100,30,'CHECK',{black:1})+tx(100,0,'ATTITUDE',{black:1}));
+  return frame(s, '#2a2f2a');
+}
+function drawMAV() {
+  let s = video('#252a25','#3c423c') + `<rect x="284" y="288" width="34" height="22" fill="#687068"/>`;
+  s += K(TXT, pb(1,'OPER')+pb(2,'PRE')+pb(3,'FOV')+pb(6,'2A65D')+pb(7,'HOC') + menuRow('SMS','WPN','',1) + tx(0,-195,'RDY') + tx(200,-200,'00:31',{a:'e',f:8})
+        + `<g style="stroke:currentColor;stroke-width:2.3">${ln(220,-140,240,-140)+ln(220,-140,220,40)+ln(220,-100,240,-100)+ln(220,20,240,20)}</g>` + tx(203,-40,'4.2',{a:'e',f:8}));
+  s += K('MISC_WPNAGM65MissileSymbology', ln(-190,0,-22,0)+ln(22,0,190,0)+ln(0,190,0,22)+ln(0,-22,0,-190)
+        + ln(0,-60,14,-60)+ln(0,-100,14,-100)+ln(0,-140,14,-140) + ln(28,-36,48,-36)+ln(38,-26,38,-46));
+  return frame(s, '#252a25');
+}
+function drawHAS() {
+  const codes = ['6','10','15','11','2'];
+  let s = K(TXT, pb(1,'HAS')+pb(2,'TBL1')+pb(3,'WIDE')+pb(4,'SRCH')+pb(5,'UFC')+pb(7,'R\nS') + codes.map((c,i)=>pb(20-i,c,{sel:i===0})).join('') + menuRow('SMS','WPN','',1) + tx(0,-195,'RDY'));
+  s += K('MISC_WPNAGM88DetectedThreatsStatusBoxHAS', bx(0,180,330,49));
+  s += FX(tx(-150,180,'6',{f:8})+tx(-75,180,'10',{f:8})+tx(0,180,'15',{f:8}) + tx(-70,140,'35',{a:'s',f:8})+tx(20,140,'1',{a:'s',f:8})
+        + ln(0,-175,0,125)+ln(-13,5,13,5)+ln(-13,-55,13,-55)+ln(-13,-115,13,-115) + ln(-180,65,180,65)+[-180,-120,-60,0,60,120,180].map(x=>ln(x,52,x,78)).join('')
+        + tx(-90,-40,'6',{f:8})+tx(75,20,'10',{f:8})+tx(120,-120,'15',{f:8}) + ln(-100,-50,-100,-30)+ln(-80,-50,-80,-30), 'color:#fff');
+  s += `<g class="fx" style="color:#ff2a2a" stroke-dasharray="27 27">${ln(-180,-175,-180,125)+ln(180,-175,180,125)+ln(-180,125,180,125)+ln(-180,-175,180,-175)}</g>`;
+  return frame(s);
+}
+function drawPOS() {
+  const codes = ['6','10','15','11','2'];
+  let s = K(TXT, pb(1,'POS')+pb(2,'TBL1')+pb(3,'EOM')+pb(5,'UFC')+pb(10,'T\nI') + codes.map((c,i)=>pb(20-i,c,{sel:i===0})).join('') + menuRow('SMS','WPN','',1) + tx(0,-195,'RDY'));
+  s += K('MISC_WPNAGM88LaunchStatusDividerLinePOS', ln(-200,40,200,40));
+  s += FX(bx(-160,20,27,20,1)+tx(-160,20,'6',{f:8,black:1})+tx(-160,-5,'5',{a:'s',f:8})+tx(-180,-55,'0:42',{a:'s',f:8})+tx(-180,-80,'10:22:15',{a:'s',f:8})
+        + tx(160,20,'10',{f:8})+tx(160,-5,'7',{a:'s',f:8})+tx(140,-55,'1:05',{a:'s',f:8}), 'color:#fff');
+  return frame(s);
+}
+const SCREENS = {
+  FCR:[['Radar (FCR) page, air-to-air', drawFCR]],
+  HSD:[['Map (HSD) page', drawHSD]],
+  MISC:[['Datalink symbols (a key, not a real page)', drawLegend],['Targeting pod (TGP)', drawTGP],['WPN: Maverick', drawMAV],['WPN: HARM HAS', drawHAS],['WPN: HARM POS', drawPOS]],
+};
+
+// ---------- state ----------
+const $ = id => document.getElementById(id);
+let fileId = null, saved = {}, cur = {}, tab = 'FCR', sel = null;
+const dirty = () => ITEMS.some(i => cur[i.k] !== saved[i.k]);
+
+function setStatus(msg, cls='') { const s = $('status'); s.textContent = msg; s.className = cls; }
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function paint() {              // push colours into drawings and chips
+  document.querySelectorAll('g[data-k]').forEach(g => { g.style.color = COLOURS[cur[g.dataset.k] || BYKEY[g.dataset.k].d].c; });
+  document.querySelectorAll('.row').forEach(row => {
+    const k = row.dataset.k;
+    row.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', +c.dataset.v === cur[k]));
+    row.querySelector('.chg').hidden = cur[k] === saved[k];
+  });
+  const d = dirty(), n = ITEMS.filter(i => cur[i.k] !== saved[i.k]).length;
+  $('save').disabled = !d; $('undo').disabled = !d;
+  if (d) setStatus(n + (n === 1 ? ' change' : ' changes') + ' not saved yet', 'warn');
+}
+
+// Highlight follows the pointer. Switching it off waits a moment, so crossing the gap
+// between two boxes (or two symbols) does not flash the whole display.
+let offTimer = null;
+function showFocus(k, peek) {
+  $('screens').classList.toggle('focus', !!k);
+  document.querySelectorAll('g[data-k]').forEach(g => g.classList.toggle('hot', !!k && g.dataset.k === k));
+  document.querySelectorAll('.row.peek').forEach(r => r.classList.remove('peek'));
+  if (k && peek) document.querySelector(`.row[data-k="${k}"]`)?.classList.add('peek');
+}
+function focusOn(k, peek) { clearTimeout(offTimer); showFocus(k, peek); }
+function focusOff() { clearTimeout(offTimer); offTimer = setTimeout(() => showFocus(null), 260); }
+
+function select(k, scroll) {
+  sel = k;
+  document.querySelectorAll('.row').forEach(r => r.classList.toggle('sel', r.dataset.k === k));
+  document.querySelectorAll('g[data-k]').forEach(g => g.classList.toggle('sel', g.dataset.k === k));
+  if (scroll) { const r = document.querySelector(`.row[data-k="${k}"]`); if (r) r.scrollIntoView({block:'center', behavior:'smooth'}); }
+}
+
+function renderTab() {
+  clearTimeout(offTimer);
+  $('tabs').innerHTML = TABS.map(t => `<button data-t="${t.id}" class="${t.id===tab?'on':''}">${t.label}</button>`).join('');
+  const sc = SCREENS[tab];
+  $('screens').className = 'screens stage' + (sc.length > 1 ? ' multi' : '');
+  $('screens').innerHTML = sc.map(([cap, fn]) => `<div class="screen">${fn()}<div class="cap">${cap}</div></div>`).join('');
+  document.querySelectorAll('#screens svg').forEach((svg, i) => {      // unique clip ids per svg
+    svg.querySelector('clipPath').id = 'cp' + i; svg.querySelector('g[clip-path]').setAttribute('clip-path', `url(#cp${i})`);
+  });
+  document.querySelectorAll('g[data-k]').forEach(g => {
+    const k = g.dataset.k, t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    t.textContent = BYKEY[k].n; g.prepend(t);
+    g.onmouseenter = () => focusOn(k, true);
+    g.onmouseleave = focusOff;
+    g.onclick = () => { if (BYKEY[k].g !== tab) { tab = BYKEY[k].g; sel = k; renderTab(); } select(k, true); };
+  });
+  $('listTitle').textContent = TABS.find(t => t.id === tab).title;
+  $('legend').innerHTML = COLOURS.slice(1).map(c => `<span><i style="background:${c.c}"></i>${c.n}</span>`).join('') + '<span>● in a square = DCS default</span>';
+  $('rows').innerHTML = ITEMS.filter(i => i.g === tab).map(i => `
+    <div class="row" data-k="${i.k}">
+      <div><span class="nm">${i.n}</span><span class="tag chg" hidden>changed</span>${i.u?'<span class="tag unsure" title="I could not confirm exactly how DCS draws this one">not sure</span>':''}
+        <div class="ds">${i.t}</div><div class="ky">${i.k}</div></div>
+      <div class="chips">${COLOURS.slice(1).map((c,ix) => `<button class="chip${ix+1===i.d?' def':''}" data-v="${ix+1}" style="background:${c.c}" title="${c.n}${ix+1===i.d?' (DCS default)':''}"></button>`).join('')}</div>
+    </div>`).join('');
+  document.querySelectorAll('.row').forEach(row => {
+    row.onmouseenter = () => focusOn(row.dataset.k, false);
+    row.onclick = e => {
+      const chip = e.target.closest('.chip');
+      if (chip) { cur[row.dataset.k] = +chip.dataset.v; paint(); }
+      select(row.dataset.k, false);
+    };
+  });
+  $('foot').textContent = tab === 'MISC'
+    ? 'The game files do not say which datalink symbol each TNDL / SMDL setting colours, so that first drawing is only a colour key.'
+    : (tab === 'HSD' ? 'The writing on this page follows "Page text" on the FCR tab. Click it here to jump there.' : 'The bullseye symbols on this page belong to the HSD / HAD tab. Click one to jump there.');
+  if (sel) select(sel, false);
+  paint();
+}
+
+async function loadFile(id) {
+  const j = await api('/api/load?id=' + encodeURIComponent(id));
+  fileId = id; saved = {};
+  for (const i of ITEMS) saved[i.k] = j.colr[i.k] ?? i.d;
+  cur = {...saved};
+  renderTab();
+  setStatus('Loaded. Nothing changed yet.');
+}
+
+const fileOptions = files => files.map(f => `<option value="${f.id.replace(/"/g,'&quot;')}">${f.name}  (saved ${f.modified})</option>`).join('');
+async function start() {
+  try {
+    const j = await api('/api/files');
+    if (!j.files.length) {
+      $('fatal').hidden = false;
+      $('fatal').innerHTML = `<h2>No F-16 cartridge found</h2><p>I looked in:</p><p>${j.folders.join('<br>') || 'Saved Games\\DCS\\DTC (folder not found)'}</p><p>In DCS, open the DTC manager for the F-16C, save a cartridge once, then press F5 here.</p>`;
+      setStatus('No cartridge file', 'err'); return;
+    }
+    $('file').innerHTML = fileOptions(j.files);
+    $('main').hidden = false;
+    await loadFile(j.files[0].id);
+  } catch (e) {
+    $('fatal').hidden = false;
+    $('fatal').innerHTML = '<h2>Cannot reach the app</h2><p>Start it from the “F-16 MFD Colours” shortcut, not by opening this page directly.</p><p style="color:#98a1aa">' + e.message + '</p>';
+    setStatus('Not connected', 'err');
+  }
+}
+
+$('rows').onmouseleave = focusOff;
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.t; renderTab(); } };
+$('file').onchange = async e => {
+  if (dirty() && !confirm('You have changes that are not saved. Switch file and lose them?')) { e.target.value = fileId; return; }
+  await loadFile(e.target.value);
+};
+$('undo').onclick = () => { cur = {...saved}; paint(); setStatus('Back to what is in the file.'); };
+$('preset').innerHTML = '<option value="">Presets…</option>' + PRESETS.map((p,i) => `<option value="${i}" title="${p.t}">${p.n}</option>`).join('');
+$('preset').onchange = e => {
+  const p = PRESETS[e.target.value]; e.target.value = '';
+  if (!p) return;
+  for (const i of ITEMS) cur[i.k] = p.all || (p.c[i.k] ?? i.d);
+  paint();
+  const cnt = g => ITEMS.filter(i => i.g === g && cur[i.k] !== i.d).length;
+  setStatus(`Preset set. Differs from DCS default: radar ${cnt('FCR')}, map ${cnt('HSD')}, other pages ${cnt('MISC')}.` + (dirty() ? ' Not saved yet.' : ' Same as the file.'), dirty() ? 'warn' : '');
+};
+$('save').onclick = async () => {
+  try {
+    $('save').disabled = true;
+    const j = await api('/api/save', {method:'POST', headers:{'Content-Type':'application/json','X-MFD-Colours':'1'}, body:JSON.stringify({id:fileId, colr:cur})});
+    for (const i of ITEMS) saved[i.k] = j.colr[i.k] ?? cur[i.k];
+    cur = {...saved}; paint();
+    setStatus(`Saved ${j.changed} ${j.changed===1?'colour':'colours'}. Load the cartridge again in DCS to see it.`, 'ok');
+  } catch (e) { setStatus('Save failed: ' + e.message, 'err'); paint(); }
+};
+$('saveas').onclick = async () => {
+  const curName = $('file').selectedOptions[0].textContent.split('.dtc')[0];
+  const name = prompt('Name for the new cartridge file.\nIt is a full copy of ' + curName + ' with the colours shown here. The original is left as it is.', curName + '_colours');
+  if (name === null) return;
+  try {
+    const j = await api('/api/saveas', {method:'POST', headers:{'Content-Type':'application/json','X-MFD-Colours':'1'}, body:JSON.stringify({id:fileId, name, colr:cur})});
+    $('file').innerHTML = fileOptions(j.files);
+    $('file').value = j.id;
+    await loadFile(j.id);
+    setStatus(`Saved as ${j.name}. You are now editing the new file.`, 'ok');
+  } catch (e) { setStatus('Save as failed: ' + e.message, 'err'); }
+};
+window.onbeforeunload = e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } };
+setInterval(() => fetch('/api/ping').catch(() => {}), 20000);
+start();
+</script>
+</body>
+</html>
