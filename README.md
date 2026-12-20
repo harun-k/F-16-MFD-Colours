@@ -2,6 +2,8 @@
 
 A small Windows app for **DCS World** that lets you change the MFD colours of the **F-16C data cartridge** (the COLR page of the DTC) while looking at drawings of the MFD pages, so you can see what each setting actually colours.
 
+![The app: a drawing of the radar page on the left, the colour settings on the right](screenshot.png)
+
 - Drawings of the radar (FCR), map (HSD / HAD), targeting pod and weapon pages, laid out from the game's own page files
 - Point at a setting and its symbol blinks on the drawing; click a symbol to jump to its setting
 - Ready-made presets (DCS default, green-only older jets, USAF F-16CM, Block 30/32, European MLU, Belgian MLU, Greek Block 52+)
